@@ -1,0 +1,530 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Users, 
+  BarChart3, 
+  ShieldCheck, 
+  Cpu, 
+  Leaf, 
+  ChevronRight, 
+  CheckCircle2, 
+  Activity,
+  Send,
+  Database,
+  Menu,
+  X,
+  Globe,
+  TrendingUp,
+  Award,
+  Terminal,
+  Layers,
+  Fingerprint,
+  Share2,
+  Copy
+} from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getFirestore, 
+  collection, 
+  addDoc, 
+  onSnapshot, 
+  query, 
+  orderBy,
+  doc,
+  setDoc,
+  getDocs
+} from 'firebase/firestore';
+import { 
+  getAuth, 
+  signInAnonymously, 
+  signInWithCustomToken, 
+  onAuthStateChanged 
+} from 'firebase/auth';
+
+// --- CONFIGURACIÓN DE FIREBASE ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+// --- COMPONENTES DE DISEÑO "WOLF STYLE" ---
+
+const Badge = ({ children }) => (
+  <span className="px-3 py-1 rounded-full bg-zinc-100 text-zinc-500 text-[10px] font-bold tracking-widest uppercase border border-zinc-200">
+    {children}
+  </span>
+);
+
+const Card = ({ children, className = "" }) => (
+  <div className={`bg-white border border-zinc-200 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden ${className}`}>
+    {children}
+  </div>
+);
+
+const MetricBox = ({ title, value, sub, icon: Icon }) => (
+  <Card className="p-6 flex flex-col justify-between hover:border-zinc-400 transition-colors cursor-default group">
+    <div className="flex justify-between items-start">
+      <div className="p-2 bg-zinc-50 rounded-lg border border-zinc-100 group-hover:bg-zinc-900 group-hover:text-white transition-all">
+        <Icon className="w-5 h-5" />
+      </div>
+      <span className="text-emerald-500 text-xs font-bold flex items-center gap-1">
+        <TrendingUp className="w-3 h-3" /> +2.4%
+      </span>
+    </div>
+    <div className="mt-8">
+      <p className="text-zinc-400 text-xs font-medium uppercase tracking-widest mb-1">{title}</p>
+      <h3 className="text-3xl font-black text-zinc-900 tracking-tighter italic">{value}</h3>
+      <p className="text-zinc-500 text-[10px] mt-2 font-mono uppercase">{sub}</p>
+    </div>
+  </Card>
+);
+
+// --- APLICACIÓN PRINCIPAL ---
+
+export default function App() {
+  const [view, setView] = useState('home'); 
+  const [user, setUser] = useState(null);
+  const [volunteers, setVolunteers] = useState([]);
+  const [surveys, setSurveys] = useState([]);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  const [volForm, setVolForm] = useState({ name: '', email: '', country: 'Perú', expertise: '' });
+
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) { console.error(err); }
+    };
+    initAuth();
+    const unsub = onAuthStateChanged(auth, setUser);
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const volRef = collection(db, 'artifacts', appId, 'public', 'data', 'volunteers');
+    const unsubVol = onSnapshot(query(volRef), (snap) => {
+      setVolunteers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    const surRef = collection(db, 'artifacts', appId, 'public', 'data', 'surveys');
+    const unsubSur = onSnapshot(query(surRef), (snap) => {
+      setSurveys(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => { unsubVol(); unsubSur(); };
+  }, [user]);
+
+  const handleVolunteerSubmit = async (e) => {
+    e.preventDefault();
+    if (!user) return;
+    setLoading(true);
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'volunteers'), {
+        ...volForm,
+        timestamp: new Date().toISOString(),
+        userId: user.uid
+      });
+      setMsg({ type: 'success', text: 'PROTOCOLO DE REGISTRO COMPLETADO' });
+      setVolForm({ name: '', email: '', country: 'Perú', expertise: '' });
+    } catch (err) {
+      setMsg({ type: 'error', text: 'FALLO EN EL REGISTRO' });
+    } finally {
+      setLoading(false);
+      setTimeout(() => setMsg(null), 3000);
+    }
+  };
+
+  const handleSurveySubmit = async (priority) => {
+    if (!user) return;
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'surveys'), {
+        priority,
+        timestamp: new Date().toISOString(),
+        userId: user.uid
+      });
+      setMsg({ type: 'success', text: 'DATO PROCESADO' });
+    } catch (err) {
+      setMsg({ type: 'error', text: 'ERROR DE CONEXIÓN' });
+    } finally {
+      setTimeout(() => setMsg(null), 2000);
+    }
+  };
+
+  const handleShare = async () => {
+    const shareData = {
+      title: 'Eduardo Noriega 2026 - Ingeniero de Soluciones',
+      text: 'Conoce la propuesta técnica para el Parlamento Andino 2026.',
+      url: window.location.href
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        // Fallback para copiado manual si la API de compartir no está disponible
+        const el = document.createElement('textarea');
+        el.value = window.location.href;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        setMsg({ type: 'success', text: 'ENLACE COPIADO AL PORTAPAPELES' });
+        setTimeout(() => setMsg(null), 3000);
+      }
+    } catch (err) {
+      console.log('Error compartiendo:', err);
+    }
+  };
+
+  // --- RENDERS ---
+
+  const renderHome = () => (
+    <div className="space-y-6 max-w-5xl mx-auto">
+      {/* Hero "Wolf" Style */}
+      <section className="bg-zinc-950 text-white p-12 md:p-20 rounded-[2.5rem] relative overflow-hidden flex flex-col items-center text-center">
+        <div className="absolute inset-0 opacity-20 pointer-events-none bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:24px_24px]"></div>
+        <div className="relative z-10 flex flex-col items-center">
+          <Badge>Protocolo 2026-2031</Badge>
+          <h1 className="mt-8 text-6xl md:text-8xl font-black tracking-tighter leading-none italic uppercase">
+            Ingeniero <br /> de <span className="text-zinc-500 underline decoration-zinc-800 underline-offset-8">Soluciones</span>
+          </h1>
+          <p className="mt-8 text-zinc-400 text-lg md:text-xl font-medium max-w-xl leading-relaxed">
+            Sustituyendo el populismo abstracto por ingeniería de sistemas aplicada a la política regional.
+          </p>
+          <div className="mt-12 flex flex-col sm:flex-row gap-4 w-full justify-center">
+            <button 
+              onClick={() => setView('proposals')}
+              className="px-8 py-4 bg-white text-black font-black text-sm uppercase tracking-widest rounded-full hover:bg-zinc-200 transition-all flex items-center justify-center gap-2"
+            >
+              Consultar Hoja de Ruta <ChevronRight className="w-4 h-4" />
+            </button>
+            <button 
+              onClick={() => setView('volunteer')}
+              className="px-8 py-4 bg-zinc-900 text-white font-black text-sm uppercase tracking-widest rounded-full border border-zinc-800 hover:bg-zinc-800 transition-all"
+            >
+              Activar Colaboración
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Grid de Métricas Tácticas */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <MetricBox title="Índice R-Score" value="4.62" sub="Nivel de Confianza Técnica" icon={Fingerprint} />
+        <MetricBox title="Success Rate" value="92%" sub="Probabilidad de Implementación" icon={Activity} />
+        <MetricBox title="Andean Nodes" value="1,248" sub="Voluntarios Activos en Red" icon={Globe} />
+      </div>
+
+      {/* Encuesta Minimalista */}
+      <Card className="p-12">
+        <div className="flex flex-col md:flex-row items-end justify-between gap-8">
+          <div className="max-w-md">
+            <h2 className="text-3xl font-black tracking-tighter italic uppercase">Prioridad de Nodo</h2>
+            <p className="text-zinc-500 mt-2 font-medium">Selecciona el eje que requiere intervención técnica inmediata.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 w-full md:w-auto">
+            {['Seguridad', 'Empleo', 'Blockchain', 'Sostenibilidad'].map(opt => (
+              <button 
+                key={opt}
+                onClick={() => handleSurveySubmit(opt)}
+                className="px-6 py-3 border border-zinc-200 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-zinc-900 hover:text-white transition-all active:scale-95"
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+
+  const renderProposals = () => (
+    <div className="max-w-5xl mx-auto space-y-6 pb-20">
+      <div className="flex justify-between items-center py-10">
+        <div>
+          <h2 className="text-4xl font-black italic tracking-tighter uppercase">Documentación Técnica</h2>
+          <p className="text-zinc-500 font-medium uppercase text-xs tracking-widest mt-1">Ejes Estratégicos de Integración</p>
+        </div>
+        <button onClick={() => setView('home')} className="text-xs font-black uppercase tracking-widest px-4 py-2 bg-zinc-100 rounded-lg border border-zinc-200 hover:bg-zinc-200 transition-colors">Volver</button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6">
+        {[
+          { 
+            id: 'PRO-01', 
+            title: 'Escudo Satelital', 
+            desc: 'Implementación de red de telemetría orbital y sensores IoT para vigilancia de pasos fronterizos ciegos.', 
+            icon: ShieldCheck,
+            specs: [
+              'Visión computacional para detección de patrones de tráfico ilícito en tiempo real.',
+              'Interoperabilidad de bases de datos biométricas entre las 4 policías nacionales.',
+              'Métrica: Reducción proyectada del 30% en criminalidad transnacional.'
+            ]
+          },
+          { 
+            id: 'PRO-02', 
+            title: 'Blockchain Fiscal', 
+            desc: 'Despliegue de contratos inteligentes (Smart Contracts) para la ejecución automática de licitaciones públicas.', 
+            icon: Terminal,
+            specs: [
+              'Registro inmutable en DLT (Distributed Ledger Technology) para auditoría ciudadana forense.',
+              'Tokenización de transferencias presupuestarias para trazabilidad total.',
+              'Métrica: 0% de desviación de fondos en infraestructura andina.'
+            ]
+          },
+          { 
+            id: 'PRO-03', 
+            title: 'Certificación STEAM', 
+            desc: 'Sistema andino de credenciales digitales verificables basado en estándares W3C.', 
+            icon: Layers,
+            specs: [
+              'Protocolo de transferencia automática de créditos académicos entre universidades CAN.',
+              'Validación de títulos mediante identificadores descentralizados (DIDs).',
+              'Métrica: Movilidad laboral técnica 100% interoperable.'
+            ]
+          },
+          { 
+            id: 'PRO-04', 
+            title: 'Bio-Activos / Carbono', 
+            desc: 'Tokenización de activos ambientales con verificación MRV (Monitoreo, Reporte y Verificación) vía satélite.', 
+            icon: Leaf,
+            specs: [
+              'Plataforma de mercado secundario para bonos de biodiversidad regional.',
+              'Escalamiento del modelo "Machu Picchu Carbono Neutral" a nivel regional.',
+              'Métrica: Atracción de +$500M en inversión de fondos verdes internacionales.'
+            ]
+          }
+        ].map(item => (
+          <Card key={item.id} className="p-8 md:p-12 hover:border-zinc-300 transition-all">
+            <div className="flex flex-col md:flex-row gap-8">
+              <div className="flex-1">
+                <div className="flex items-center gap-3 mb-6">
+                  <span className="font-mono text-zinc-300 text-xs tracking-widest">ID_{item.id}</span>
+                  <div className="h-px bg-zinc-100 flex-1"></div>
+                </div>
+                <div className="flex items-start gap-4 mb-6">
+                  <div className="p-4 bg-zinc-950 text-white rounded-2xl">
+                    <item.icon className="w-8 h-8" />
+                  </div>
+                  <div>
+                    <h3 className="text-3xl font-black italic uppercase tracking-tighter">{item.title}</h3>
+                    <p className="text-zinc-500 font-medium text-lg leading-snug mt-1">{item.desc}</p>
+                  </div>
+                </div>
+              </div>
+              <div className="md:w-1/3 bg-zinc-50 p-6 rounded-2xl border border-zinc-100">
+                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 mb-4">Especificaciones_V1.0</h4>
+                <ul className="space-y-4">
+                  {item.specs.map((spec, i) => (
+                    <li key={i} className="flex gap-3 text-xs font-bold text-zinc-600 leading-relaxed">
+                      <div className="mt-1 w-1 h-1 bg-zinc-900 rounded-full flex-shrink-0"></div>
+                      {spec}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderVolunteer = () => (
+    <div className="max-w-xl mx-auto py-12">
+      <Card className="p-12 shadow-2xl relative">
+        <div className="mb-12">
+            <h2 className="text-4xl font-black italic tracking-tighter uppercase mb-2 text-center">Registro de Nodo</h2>
+            <p className="text-zinc-400 font-medium uppercase text-xs tracking-widest text-center">Apertura de canal de colaboración técnica.</p>
+        </div>
+        
+        <form onSubmit={handleVolunteerSubmit} className="space-y-8">
+            <div className="space-y-4">
+                <div className="flex flex-col gap-2">
+                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Identificación</label>
+                    <input 
+                        type="text" 
+                        required
+                        className="w-full bg-zinc-50 border border-zinc-200 p-4 rounded-xl outline-none focus:border-zinc-900 transition-colors font-bold"
+                        placeholder="NOMBRE COMPLETO"
+                        value={volForm.name}
+                        onChange={e => setVolForm({...volForm, name: e.target.value})}
+                    />
+                </div>
+                <div className="flex flex-col gap-2">
+                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Canal de Enlace</label>
+                    <input 
+                        type="email" 
+                        required
+                        className="w-full bg-zinc-50 border border-zinc-200 p-4 rounded-xl outline-none focus:border-zinc-900 transition-colors font-bold"
+                        placeholder="CORREO@ELECTRONICO.COM"
+                        value={volForm.email}
+                        onChange={e => setVolForm({...volForm, email: e.target.value})}
+                    />
+                </div>
+                <div className="flex flex-col gap-2">
+                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Capacidad Técnica</label>
+                    <textarea 
+                        className="w-full bg-zinc-50 border border-zinc-200 p-4 rounded-xl outline-none focus:border-zinc-900 transition-colors font-bold h-32 resize-none"
+                        placeholder="BREVE DESCRIPCIÓN DE SU ÁREA DE EXPERTISE"
+                        value={volForm.expertise}
+                        onChange={e => setVolForm({...volForm, expertise: e.target.value})}
+                    />
+                </div>
+            </div>
+            <button 
+                disabled={loading}
+                className="w-full bg-zinc-950 text-white p-6 rounded-xl font-black uppercase tracking-widest hover:bg-zinc-800 transition-all active:scale-95 disabled:opacity-50"
+            >
+                {loading ? 'PROCESANDO...' : 'Sincronizar Datos'}
+            </button>
+        </form>
+      </Card>
+    </div>
+  );
+
+  const renderDashboard = () => (
+    <div className="max-w-5xl mx-auto space-y-6">
+        <div className="flex justify-between items-end mb-10">
+            <div>
+                <h2 className="text-4xl font-black italic tracking-tighter uppercase">Comando Central</h2>
+                <p className="text-zinc-500 font-medium uppercase text-xs tracking-widest mt-1">Métricas de Campaña en Tiempo Real</p>
+            </div>
+            <div className="flex items-center gap-2 bg-emerald-50 text-emerald-600 px-4 py-2 rounded-lg text-[10px] font-black border border-emerald-100 italic">
+                SISTEMA_ACTIVO
+            </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card>
+                <div className="p-6 border-b border-zinc-100 flex justify-between items-center bg-zinc-50">
+                    <h3 className="font-black uppercase text-xs tracking-widest">Logs de Voluntariado</h3>
+                    <Database className="w-4 h-4 text-zinc-300" />
+                </div>
+                <div className="max-h-96 overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                        <thead className="text-zinc-400 font-black uppercase tracking-widest border-b border-zinc-50 bg-zinc-50/50">
+                            <tr>
+                                <th className="p-4">Operador</th>
+                                <th className="p-4">Nodo (País)</th>
+                                <th className="p-4">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-50">
+                            {volunteers.map(v => (
+                                <tr key={v.id} className="hover:bg-zinc-50 transition-colors">
+                                    <td className="p-4 font-bold text-zinc-900 uppercase">{v.name}</td>
+                                    <td className="p-4 text-zinc-500 font-mono italic">{v.country}</td>
+                                    <td className="p-4">
+                                        <span className="text-[9px] px-2 py-1 rounded bg-zinc-100 text-zinc-500 font-black tracking-tighter">VERIFIED</span>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
+
+            <Card className="p-8">
+                <h3 className="font-black uppercase text-xs tracking-widest mb-10 flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4" /> Distribución de Prioridades
+                </h3>
+                <div className="space-y-8">
+                    {['Seguridad', 'Empleo', 'Blockchain', 'Sostenibilidad'].map(opt => {
+                        const count = surveys.filter(s => s.priority === opt).length;
+                        const total = surveys.length || 1;
+                        const pct = Math.round((count / total) * 100);
+                        return (
+                            <div key={opt}>
+                                <div className="flex justify-between mb-2">
+                                    <span className="text-xs font-black uppercase tracking-widest">{opt}</span>
+                                    <span className="font-mono text-xs text-zinc-400">{pct}%</span>
+                                </div>
+                                <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
+                                    <div 
+                                        className="h-full bg-zinc-900 transition-all duration-1000 ease-out"
+                                        style={{ width: `${pct}%` }}
+                                    ></div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+                <div className="mt-12 text-center">
+                    <p className="text-[10px] font-mono text-zinc-300 uppercase tracking-[0.3em]">Total_Datapoints: {surveys.length}</p>
+                </div>
+            </Card>
+        </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-white text-zinc-900 font-sans p-4 md:p-8">
+      {/* Toast */}
+      {msg && (
+        <div className={`fixed bottom-10 right-10 z-50 px-8 py-4 rounded-xl shadow-2xl border ${msg.type === 'success' ? 'bg-zinc-950 text-white border-zinc-800' : 'bg-red-600 text-white border-red-500'} animate-in fade-in slide-in-from-right-4`}>
+          <span className="text-xs font-black uppercase tracking-widest italic">{msg.text}</span>
+        </div>
+      )}
+
+      {/* Nav Minimalist */}
+      <nav className="max-w-5xl mx-auto flex justify-between items-center py-8 mb-8 border-b border-zinc-100">
+        <div 
+            className="flex items-center gap-2 cursor-pointer"
+            onClick={() => setView('home')}
+        >
+            <div className="w-10 h-10 bg-zinc-950 flex items-center justify-center rounded-xl">
+                <Cpu className="text-white w-6 h-6" />
+            </div>
+            <div className="hidden sm:block">
+                <span className="block text-lg font-black tracking-tighter italic uppercase leading-none">NORIEGA 2026</span>
+                <span className="text-[9px] font-bold text-zinc-400 tracking-widest uppercase">Soluciones Regionales</span>
+            </div>
+        </div>
+        
+        <div className="flex items-center gap-4">
+            <button 
+                onClick={handleShare}
+                className="flex items-center gap-2 px-4 py-2 bg-zinc-100 text-zinc-600 rounded-lg hover:bg-zinc-900 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest border border-zinc-200"
+                title="Compartir este nodo"
+            >
+                <Share2 className="w-3 h-3" /> Compartir
+            </button>
+            <button onClick={() => setView('dashboard')} className={`p-2 rounded-lg transition-colors ${view === 'dashboard' ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}`}>
+                <BarChart3 className="w-5 h-5" />
+            </button>
+            <button onClick={() => setView('volunteer')} className="hidden sm:block px-6 py-2 bg-zinc-950 text-white text-[10px] font-black uppercase tracking-[0.2em] rounded-full hover:opacity-90 transition-opacity">
+                Registro
+            </button>
+            <button className="sm:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
+                {isMenuOpen ? <X /> : <Menu />}
+            </button>
+        </div>
+      </nav>
+
+      {/* Content */}
+      <main>
+        {view === 'home' && renderHome()}
+        {view === 'proposals' && renderProposals()}
+        {view === 'volunteer' && renderVolunteer()}
+        {view === 'dashboard' && renderDashboard()}
+      </main>
+
+      {/* Footer Minimalist */}
+      <footer className="max-w-5xl mx-auto mt-32 py-12 border-t border-zinc-100 flex flex-col md:flex-row justify-between items-center gap-8">
+        <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-[0.4em]">© 2026 Integración 4.0 // ARCH_CAN</p>
+        <div className="flex gap-12 text-[10px] font-black text-zinc-400 uppercase tracking-widest italic">
+            <span className="cursor-pointer hover:text-zinc-900">Terminos de Nodo</span>
+            <span className="cursor-pointer hover:text-zinc-900">Integridad Forense</span>
+            <span className="cursor-pointer hover:text-zinc-900">Privacidad de Datos</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
